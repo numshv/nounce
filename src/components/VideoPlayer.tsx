@@ -36,12 +36,19 @@ export default function VideoPlayer({word, onRecordingComplete, selectedVideoUrl
   // load selected video from history
   useEffect(() => {
     if(selectedVideoUrl && videoRef.current && !isRecording){
+
+      if(streamRef.current){
+        streamRef.current.getTracks().forEach(track => track.stop());
+        streamRef.current = null;
+      }
+
       setHasRecorded(true);
       setVideoBlob(null);
+      videoRef.current.srcObject=null;
       videoRef.current.src = selectedVideoUrl;
       videoRef.current.load() 
     }
-  }, [selectedVideoUrl]);
+  }, [selectedVideoUrl, isRecording]);
 
   // update current time
 
@@ -63,6 +70,39 @@ export default function VideoPlayer({word, onRecordingComplete, selectedVideoUrl
       video.removeEventListener('ended', handleEnded);
     };
   }, []);
+
+
+useEffect(() => {
+  // Auto start camera preview when component mounts
+  const startCameraPreview = async () => {
+    if (!hasRecorded && !isRecording && !selectedVideoUrl) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false // audio only when recording
+        });
+        
+        streamRef.current = stream;
+        
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play();
+        }
+      } catch (err) {
+        console.error('Camera preview error:', err);
+      }
+    }
+  };
+
+  startCameraPreview();
+
+  // Cleanup on unmount
+  return () => {
+    if (streamRef.current && !isRecording && !hasRecorded && !selectedVideoUrl) {
+      streamRef.current.getTracks().forEach(track => track.stop());
+    }
+  };
+}, [hasRecorded, isRecording, selectedVideoUrl]);
 
 
   // keep
@@ -257,7 +297,7 @@ export default function VideoPlayer({word, onRecordingComplete, selectedVideoUrl
   }
 
   // keep
-  const resetRecording = () => {
+  const resetRecording = async () => {
     setIsRecording(false);
     setIsPlaying(false);
     setHasRecorded(false);
@@ -267,6 +307,22 @@ export default function VideoPlayer({word, onRecordingComplete, selectedVideoUrl
     if(videoRef.current){
       videoRef.current.srcObject = null;
       videoRef.current.src = '';
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: false
+      });
+      
+      streamRef.current = stream;
+      
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        videoRef.current.play();
+      }
+    } catch (err) {
+      console.error('Camera preview error:', err);
     }
   };
 

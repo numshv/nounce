@@ -1,17 +1,17 @@
 'use client';
 
 interface AccentSelectorProps {
-  accent: 'usa' | 'uk';
-  setAccent: (accent: 'usa' | 'uk') => void;
+  accent: 'USA' | 'UK';
+  setAccent: (accent: 'USA' | 'UK') => void;
 }
 
 export default function AccentSelector({ accent, setAccent }: AccentSelectorProps) {
   return (
     <div className="bg-[#DABDFF] rounded-[28px] border border-foreground p-2 flex gap-1">
       <button
-        onClick={() => setAccent('usa')}
+        onClick={() => setAccent('USA')}
         className={`px-6 py-1 rounded-[20px] text-xs font-semibold transition-all ${
-          accent === 'usa'
+          accent === 'USA'
             ? 'bg-[#FCCC46] border border-foreground text-black'
             : 'text-black'
         }`}
@@ -19,9 +19,9 @@ export default function AccentSelector({ accent, setAccent }: AccentSelectorProp
         USA Accent
       </button>
       <button
-        onClick={() => setAccent('uk')}
+        onClick={() => setAccent('UK')}
         className={`px-6 py-1 rounded-[20px] text-xs font-semibold transition-all ${
-          accent === 'uk'
+          accent === 'UK'
             ? 'bg-[#FCCC46] border border-foreground text-black'
             : 'text-black'
         }`}

@@ -1,11 +1,11 @@
 'use client';
 
 import { HelpCircle } from 'lucide-react';
-import { useState } from 'react';
 import AccentSelector from '@/components/AccentSelector';
+import { useAccent } from '@/lib/accent/AccentContext';
 
 export default function Navbar() {
-  const [accent, setAccent] = useState<'usa' | 'uk'>('usa');
+  const {accent, setAccent} = useAccent();
 
   return (
     <div className="sticky w-full top-0 z-100 mx-auto py-4 px-4 border-b-2 mb-4 border-foreground max-h-max bg-background">

@@ -9,6 +9,8 @@ import PastAttempts from '@/components/PastAttempts';
 import WordOverview from '@/components/WordOverviewPage';
 import PerformanceAnalysis from '@/components/PerformanceAnalysisPage';
 import type { Attempt } from '@/lib/supabase/attempts';
+import { getUserProfile } from '@/lib/supabase/profile';
+import { useAccent } from '@/lib/accent/AccentContext';
 
 export default function NouncePage() {
   const [activeTab, setActiveTab] = useState<'overview' | 'performance' | 'achievements'>('overview');
@@ -16,9 +18,11 @@ export default function NouncePage() {
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [selectedAttempt, setSelectedAttempt] = useState<Attempt | null>(null);
   const [currentWord, setCurrentWord] = useState('WELCOME');
+  const [userCountry, setUserCountry] = useState('Indonesia');
 
   const router = useRouter();
   const supabase = createClient();
+  const {accent} = useAccent();
 
   useEffect(() => {
     const checkUser = async () => {
@@ -26,6 +30,10 @@ export default function NouncePage() {
       if(!user){
         router.push('auth/login');
       } else{
+        const profile = await getUserProfile();
+        if(profile?.country){
+          setUserCountry(profile.country);
+        }
         setLoading(false);
       }
     };
@@ -37,13 +45,20 @@ export default function NouncePage() {
     setCurrentWord(newWord);
     setActiveTab('overview');
     setSelectedAttempt(null);
-
-    // TODO:gemini api fetch word data
   }
 
   const handleRecordingComplete = (attemptId: string) => {
     setRefreshTrigger(prev => prev+1);
     setActiveTab('performance');
+    
+    // Wait a bit for the refresh to complete, then auto-select the new attempt
+    setTimeout(async () => {
+    const { getAttemptById } = await import('@/lib/supabase/attempts');
+    const attempt = await getAttemptById(attemptId);
+    if (attempt) {
+      setSelectedAttempt(attempt);
+    }
+  }, 500);
   }
 
   const handleSelectAttempt = (attempt: Attempt) => {
@@ -77,7 +92,7 @@ export default function NouncePage() {
             <div className="flex-1 overflow-y-auto space-y-5 max-h-screen pb-4
                             scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-transparent
                             hover:scrollbar-thumb-gray-400">
-              {activeTab === 'overview' && <WordOverview />}
+              {activeTab === 'overview' && <WordOverview word={currentWord} accent={accent} userCountry={userCountry} />}
               {activeTab === 'performance' && <PerformanceAnalysis />}
               {activeTab === 'achievements' && (
                 <div className="bg-white rounded-[10px] border-2 border-foreground p-8 min-h-100 flex items-center justify-center">
