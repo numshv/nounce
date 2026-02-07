@@ -55,3 +55,33 @@ export async function deleteVideo(filePath: string): Promise<boolean>{
         return false;
     }
 }
+
+export async function uploadAudio(
+    path: string,
+    audioBuffer: Buffer
+): Promise<string | null>{
+
+    const supabase = createClient();
+
+    try{
+
+        const{data, error} = await supabase.storage
+            .from('pronounciation-audios')
+            .upload(path, audioBuffer, {
+                contentType: 'audio/mpeg',
+                upsert: true
+            })
+        
+        if(error) throw error;
+
+        const {data: urlData} = supabase.storage
+        .from('pronounciation-audios')
+        .getPublicUrl(data.path);
+
+        return urlData.publicUrl;
+
+    } catch(error){
+        console.log("Error while uploading audio to storage: ", error);
+        return null;
+    }
+}

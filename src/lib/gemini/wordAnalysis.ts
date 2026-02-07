@@ -1,6 +1,7 @@
 import { getGeminiModel } from "./client";
 import type { WordAnalysis, PhoneticBreakdown } from "./types";
 import { getWordFromDB, saveWordToDB, convertWordRecordToAnalysis } from "../supabase/words";
+import { generateWordAudio } from "../elevenlabs/generateAudio";
 
 export async function analyzeWord(word: string, accent: string, userCountry: string): 
     Promise<WordAnalysis | null> {
@@ -78,6 +79,23 @@ IMPORTANT:
 
         const cleanText = text.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
         const analysis: WordAnalysis = JSON.parse(cleanText);
+
+        // HERE?
+
+        // generate audio
+        const audioResult = await generateWordAudio(
+            analysis.word,
+            analysis.spellingBreakdown,
+            accent
+        );
+
+        if(audioResult){
+            analysis.fullAudioUrl = audioResult.fullAudioUrl;
+            analysis.spellingBreakdown = analysis.spellingBreakdown.map((breakdown, index) => ({
+                ...breakdown,
+                audioUrl: audioResult.syllableAudios[index]?.audioUrl
+            }));
+        }
 
         await saveWordToDB(analysis, userCountry);
 

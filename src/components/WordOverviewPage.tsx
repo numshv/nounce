@@ -1,11 +1,11 @@
-import { Play } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Play, Pause } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { analyzeWord } from '@/lib/gemini/wordAnalysis';
 import type { WordAnalysis } from '@/lib/gemini/types';
 
 interface WordOverviewProps {
   word: string,
-  accent: string, // idk  
+  accent: string,  
   userCountry: string
 }
 
@@ -15,6 +15,14 @@ export default function WordOverview({word, accent, userCountry}: WordOverviewPr
   const[loading, setLoading] = useState(false);
   const[error, setError] = useState<string | null>(null);
 
+  const[isPlayingFull, setIsPlayingFull] = useState(false);
+  const[playbackSpeed, setPlaybackSpeed] = useState(1);
+  const[currentTime, setCurrentTime] = useState(0);
+  const[duration, setDuration] = useState(0);
+  const[playingSyllableIndex, setPlayingSyllableIndex] = useState<number | null>(null);
+
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const syllableAudioRefs = useRef<(HTMLAudioElement | null)[]>([]);
 
   useEffect(() => {
     const fetchAnalysis = async () => {
@@ -32,6 +40,80 @@ export default function WordOverview({word, accent, userCountry}: WordOverviewPr
 
     fetchAnalysis();
   },[word, accent, userCountry]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if(!audio) return;
+
+    const updateTime = () => setCurrentTime(audio.currentTime);
+    const updateDuration = () => setDuration(audio.duration);
+    const handleEnded = () => setIsPlayingFull(false);
+
+    audio.addEventListener('timeupdate', updateTime);
+    audio.addEventListener('loadedmetadata', updateDuration);
+    audio.addEventListener('ended', handleEnded);
+
+    return () => {
+      audio.removeEventListener('timeupdate', updateTime);
+      audio.removeEventListener('loadedmetadata', updateDuration);
+      audio.removeEventListener('ended', handleEnded);      
+    }
+  }, [analysis]);
+
+  const toggleFullAudio = () => {
+    if (!audioRef.current) return;
+
+    if (isPlayingFull) {
+      audioRef.current.pause();
+      setIsPlayingFull(false);
+    } else {
+      audioRef.current.play();
+      setIsPlayingFull(true);
+    }
+  };
+
+  const toggleSyllableAudio = (index: number) => {
+    const audio = syllableAudioRefs.current[index];
+    if (!audio) return;
+
+    if (playingSyllableIndex === index) {
+      audio.pause();
+      audio.currentTime = 0;
+      setPlayingSyllableIndex(null);
+    } else {
+      // Stop other syllables
+      syllableAudioRefs.current.forEach((a, i) => {
+        if (a && i !== index) {
+          a.pause();
+          a.currentTime = 0;
+        }
+      });
+
+      audio.play();
+      setPlayingSyllableIndex(index);
+
+      audio.onended = () => setPlayingSyllableIndex(null);
+    }
+  };
+
+  const changeSpeed = () => {
+    const speeds = [0.5, 0.75, 1];
+    const currentIdx = speeds.indexOf(playbackSpeed);
+    const nextSpeed = speeds[(currentIdx + 1) % speeds.length];
+
+    setPlaybackSpeed(nextSpeed);
+    if (audioRef.current) {
+      audioRef.current.playbackRate = nextSpeed;
+    }
+  };
+
+  const formatTime = (time: number) => {
+    const minutes = Math.floor(time / 60);
+    const seconds = Math.floor(time % 60);
+    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+  };
+
+  const progressPercentage = duration > 0 ? (currentTime / duration) * 100 : 0;
 
   if (loading) {
     return (
@@ -80,21 +162,46 @@ export default function WordOverview({word, accent, userCountry}: WordOverviewPr
         {/* mouth shape gif/animation player + its sound */}
         <div className="bg-white rounded-[10px] border-2 border-black w-40.75 h-40.75 flex items-center justify-center">
         <div className="flex flex-col justify-center items-center gap-2">
+          {/* Hidden audio element */}
+          {analysis.fullAudioUrl && (
+            <audio ref={audioRef} src={analysis.fullAudioUrl}/>
+          )}
           <div className="relative w-28">
             <div className="h-px bg-black"></div>
-            <div className="w-1.5 h-1.5 bg-[#FCCC46] rounded-full absolute left-0 -top-[2.5px]"></div>
+            <div className="w-1.5 h-1.5 bg-[#FCCC46] rounded-full absolute left-0 -top-[2.5px]"
+            style={{left: `${progressPercentage}%`}}></div>
           </div>
           <div className="flex justify-between w-28 text-[10px]">
-            <span>00:00</span>
-            <span>00:03</span>
+            <span>{formatTime(currentTime)}</span>
+            <span> {formatTime(duration)} </span>
           </div>
           <div className="flex items-center gap-2 mt-2">
-            <button className="w-6 h-6 bg-foreground rounded-full flex items-center justify-center hover:bg-[#4a464a] transition-colors">
-              <Play className="w-4 h-4 text-white fill-white ml-0.5" />
-            </button>
-            <button className="w-6 h-6 bg-foreground rounded-full flex items-center justify-center text-white text-[10px] font-semibold hover:bg-[#4a464a] transition-colors">
-              0.5x
-            </button>
+             <button 
+                onClick={toggleFullAudio}
+                disabled={!analysis.fullAudioUrl}
+                className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors ${
+                  analysis.fullAudioUrl 
+                    ? 'bg-foreground hover:bg-[#4a464a]' 
+                    : 'bg-gray-300 cursor-not-allowed'
+                }`}
+              >
+                {isPlayingFull ? (
+                  <Pause className="w-4 h-4 text-white fill-white" />
+                ) : (
+                  <Play className="w-4 h-4 text-white fill-white ml-0.5" />
+                )}
+              </button>
+              <button 
+                onClick={changeSpeed}
+                disabled={!analysis.fullAudioUrl}
+                className={`w-6 h-6 rounded-full flex items-center justify-center text-white text-[10px] font-semibold transition-colors ${
+                  analysis.fullAudioUrl
+                    ? 'bg-foreground hover:bg-[#4a464a]'
+                    : 'bg-gray-300 cursor-not-allowed'
+                }`}
+              >
+                {playbackSpeed}x
+              </button>
           </div>
         </div>
         </div>
@@ -108,6 +215,16 @@ export default function WordOverview({word, accent, userCountry}: WordOverviewPr
             <div className="flex justify-between px-1">
               {analysis.spellingBreakdown.map((item, index) => (
                 <div key={index} className="flex flex-col items-center gap-2">
+                  {/* Hidden audio element for each syllable */}
+                  {item.audioUrl && (
+                    <audio 
+                      ref={el =>{
+                        syllableAudioRefs.current[index] = el;
+                      }}
+                      src={item.audioUrl}
+                    />
+                  )}
+
                   <div className="flex items-end gap-1">
                     <span className="text-[20px] font-semibold text-black">
                       {item.syllable}
@@ -117,11 +234,21 @@ export default function WordOverview({word, accent, userCountry}: WordOverviewPr
                   <div className="w-full h-0.5 bg-black"></div>
                   <div className="flex items-center gap-2">
                     <button 
-                      className="w-6 h-6 bg-gray-300 rounded-full flex items-center justify-center cursor-not-allowed"
-                      disabled
-                      title="Audio generation coming soon"
+                      onClick={() => toggleSyllableAudio(index)}
+                      disabled={!item.audioUrl}
+                      className={`w-6 h-6 rounded-full flex items-center justify-center transition-colors ${
+                        item.audioUrl
+                          ? playingSyllableIndex === index
+                            ? 'bg-foreground'
+                            : 'bg-gray-400 hover:bg-gray-500'
+                          : 'bg-gray-300 cursor-not-allowed'
+                      }`}
                     >
-                      <Play className="w-3 h-3 text-white fill-white ml-0.5" />
+                      {playingSyllableIndex === index ? (
+                        <Pause className="w-3 h-3 text-white fill-white" />
+                      ) : (
+                        <Play className="w-3 h-3 text-white fill-white ml-0.5" />
+                      )}
                     </button>
                     <span className="text-[10px] text-gray-400">
                       V:{item.viseme}
