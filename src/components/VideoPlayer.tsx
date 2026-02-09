@@ -6,15 +6,21 @@ import { uploadVideo } from '@/lib/supabase/storage';
 import { createAttempt } from '@/lib/supabase/attempts';
 import { createClient } from '@/lib/supabase/client';
 import WordInput from './WordInput';
+import { analyzePerformance, getNativeMetrics } from '@/lib/gemini/performanceAnalysis';
+import { getWordFromDB } from '@/lib/supabase/words';
+import { trace } from 'console';
 
 interface VideoPlayerProps {
   word: string;
   onRecordingComplete?: (attemptId: string) => void;
   selectedVideoUrl?: string | null;
+  selectedAttemptScore?: number | null;
   onWordChange: (word: string) => void;
+  userCountry: string;
+  accent: string;
 }
 
-export default function VideoPlayer({word, onRecordingComplete, selectedVideoUrl, onWordChange}: VideoPlayerProps) {
+export default function VideoPlayer({word, onRecordingComplete, selectedVideoUrl, selectedAttemptScore, onWordChange, userCountry, accent}: VideoPlayerProps) {
 
   const[isRecording, setIsRecording] = useState(false);
   const[isPlaying, setIsPlaying] = useState(false);
@@ -24,6 +30,7 @@ export default function VideoPlayer({word, onRecordingComplete, selectedVideoUrl
   const[duration, setDuration] = useState(0);
   const[playbackSpeed, setPlaybackSpeed] = useState(1);
   const[isUploading, setIsUploading] = useState(false);
+  const[shouldUpload, setShouldUpload] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -38,6 +45,7 @@ export default function VideoPlayer({word, onRecordingComplete, selectedVideoUrl
     if(selectedVideoUrl && videoRef.current && !isRecording){
 
       if(streamRef.current){
+        console.log('streamref stopped because video is selected from history')
         streamRef.current.getTracks().forEach(track => track.stop());
         streamRef.current = null;
       }
@@ -72,11 +80,14 @@ export default function VideoPlayer({word, onRecordingComplete, selectedVideoUrl
   }, []);
 
 
+
+
 useEffect(() => {
   // Auto start camera preview when component mounts
   const startCameraPreview = async () => {
     if (!hasRecorded && !isRecording && !selectedVideoUrl) {
       try {
+        console.log('Starting camera preview...');
         const stream = await navigator.mediaDevices.getUserMedia({
           video: true,
           audio: false // audio only when recording
@@ -86,7 +97,8 @@ useEffect(() => {
         
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
-          videoRef.current.play();
+          await videoRef.current.play();
+          console.log('Camera preview started');
         }
       } catch (err) {
         console.error('Camera preview error:', err);
@@ -94,30 +106,42 @@ useEffect(() => {
     }
   };
 
+  console.log('is startcamerapreview');
   startCameraPreview();
 
   // Cleanup on unmount
   return () => {
     if (streamRef.current && !isRecording && !hasRecorded && !selectedVideoUrl) {
+      console.log('Cleaning up camera preview');
       streamRef.current.getTracks().forEach(track => track.stop());
     }
   };
-}, [hasRecorded, isRecording, selectedVideoUrl]);
+}, [hasRecorded, selectedVideoUrl]);
 
 
   // keep
   const startRecording = async () => {
     try{
+      // setIsRecording(true);
+      console.log('Starting recording...');
+      // if (streamRef.current && !isRecording) {
+      //   console.log('isrecording: ', isRecording, ' ||  streamref.current = ', streamRef.current )
+      //   streamRef.current.getTracks().forEach(track => track.stop());
+      //   streamRef.current = null;
+      // }
+      
       const stream = await navigator.mediaDevices.getUserMedia({
         video: true,
         audio: true
       });
       
+      console.log('Got media stream:', stream);
       streamRef.current = stream;
 
       if(videoRef.current){
         videoRef.current.srcObject = stream;
-        videoRef.current.play();
+        await videoRef.current.play();
+        console.log('Video playing from stream');
       }
 
       const mediaRecorder = new MediaRecorder(stream);
@@ -125,25 +149,25 @@ useEffect(() => {
       chunksRef.current = [];
 
       mediaRecorder.ondataavailable = (e) => {
+        console.log('Data available:', e.data.size);
         if(e.data.size > 0){
           chunksRef.current.push(e.data);
         }
       };
 
       mediaRecorder.onstop = async () => {
+        console.log('Recording stopped, chunks:', chunksRef.current.length);
         const blob = new Blob(chunksRef.current, {type: 'video/webm'});
+        console.log('Blob created, size:', blob.size);
         setVideoBlob(blob);
         setHasRecorded(true);
-
-        if(streamRef.current){
-          streamRef.current.getTracks().forEach(track => track.stop());
-        }
 
         await uploadToSupabase(blob);
       }
 
       mediaRecorder.start();
       setIsRecording(true);
+      console.log('mediarecorder started');
     } catch (err){
       console.error('Error accessing camera/mic: ', err);
       alert('Please allow camera/mic access');
@@ -151,13 +175,14 @@ useEffect(() => {
   }
 
   const uploadToSupabase = async(blob: Blob) => {
+    console.log('uploadToSupabase called with blob size:', blob.size);
     setIsUploading(true);
 
     try{
       const{data: {user}} = await supabase.auth.getUser();
 
-      // console.log('User saat upload:', user);
-      // console.log('User ID:', user?.id);
+      console.log('User saat upload:', user);
+      console.log('User ID:', user?.id);
 
       if(!user){
         alert('You must be logged in to save recordings');
@@ -165,7 +190,9 @@ useEffect(() => {
       }
 
       // error here
+      console.log('Uploading video...');
       const uploadResult = await uploadVideo(user.id, blob, word);
+      console.log('Upload result:', uploadResult);
 
       if(!uploadResult){
         throw new Error('Failed to upload video');
@@ -186,7 +213,36 @@ useEffect(() => {
       videoElement.src = URL.createObjectURL(blob);
     });
 
-      const attempt = await createAttempt(word, uploadResult.url, videoDuration);
+    // fix
+     const wordData = await getWordFromDB(word, accent); 
+
+     let performanceData = null;
+
+     if(wordData){
+      const performance = await analyzePerformance(
+        uploadResult.url,
+        word,
+        accent, 
+        userCountry,
+        wordData.spelling_breakdown
+      );
+
+      if(performance){
+        const nativeMetrics = await getNativeMetrics(
+          word,
+          accent,
+          wordData.full_audio_url || undefined
+        );
+
+        performance.nativeWaveform = nativeMetrics.waveform;
+        performance.nativeSpeed = nativeMetrics.speed;
+        performance.speedRatio = Math.round((nativeMetrics.speed / performance.userSpeed) * 100);
+
+        performanceData = performance;
+      }
+     }
+
+      const attempt = await createAttempt(word, uploadResult.url, videoDuration, performanceData);
 
       if(!attempt){
         throw new Error('Failed to save attempt');
@@ -219,13 +275,22 @@ useEffect(() => {
 
   // keep
   const stopRecording = () => {
+    console.log('stop recording called');
     if(mediaRecorderRef.current && isRecording){
-      mediaRecorderRef.current.stop();
-      setIsRecording(false);
+      if(mediaRecorderRef.current.state === 'recording'){
+        mediaRecorderRef.current.stop();
+        setIsRecording(false);
+
+        if(streamRef.current){
+          streamRef.current.getTracks().forEach(track => track.stop());
+        }
+      }
+      
     }
   };
 
   const cancelRecording = () => {
+    console.log('recording cancelled');
     if(mediaRecorderRef.current && isRecording){
       mediaRecorderRef.current.stop();
       setIsRecording(false);
@@ -280,7 +345,7 @@ useEffect(() => {
 
   const skipBackward = () => {
     if(videoRef.current){
-      videoRef.current.currentTime = Math.min(
+      videoRef.current.currentTime = Math.max(
         videoRef.current.currentTime - 0.5,
         0
       );
@@ -298,6 +363,7 @@ useEffect(() => {
 
   // keep
   const resetRecording = async () => {
+    console.log('recording got reset');
     setIsRecording(false);
     setIsPlaying(false);
     setHasRecorded(false);
@@ -338,14 +404,16 @@ useEffect(() => {
   return (
     <div className="bg-white rounded-[20px] border-2 border-foreground relative overflow-hidden aspect-video max-w-full lg:w-132.5">
       {/* Score Badge, janlup tambahin variabel scorenya which bakal passed */}
-      {hasRecorded && !isRecording && (
+      {hasRecorded && !isRecording && selectedAttemptScore !== null && selectedAttemptScore !== undefined && (
         <div className="absolute top-0 left-0 w-[90.51px] h-[90.51px] z-10">
           <img src="/score.svg" className="absolute top-4.5 left-4.25" />
           <div className="absolute top-8.25 left-7 text-white text-lg font-extrabold">
-            100
+            {selectedAttemptScore ?? '--'}
           </div>
           <div className="absolute top-17.75 left-3 text-black text-base font-bold">
-            Perfect!
+             {selectedAttemptScore >= 90 ? 'Perfect!' : 
+         selectedAttemptScore >= 75 ? 'Great :)' : 
+         selectedAttemptScore >= 50 ? 'Good' : 'Poor :('}
           </div>
         </div>
       ) }
@@ -360,6 +428,7 @@ useEffect(() => {
         ref={videoRef}
         className='w-full h-full object-cover'
         muted={isRecording}
+        playsInline
       />
 
       {/* Uploading/processing Indicator */}

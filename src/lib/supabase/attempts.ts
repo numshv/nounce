@@ -10,12 +10,14 @@ export interface Attempt{
     overall_score:
      number | null;
     pronounciation_data: any | null;
+    performance_data?: any |null;
 }
 
 export async function createAttempt(
     word:string,
     videoUrl: string,
-    durationSeconds?: number    
+    durationSeconds?: number,    
+    performanceData?: any    
 ): Promise<Attempt | null> {
 
     const supabase = createClient();
@@ -32,7 +34,9 @@ export async function createAttempt(
                 user_id: user.id,
                 word: word,
                 video_url: videoUrl,
-                duration_seconds: durationSeconds
+                duration_seconds: durationSeconds,
+                performance_data: performanceData,
+                overall_score: performanceData?.overallScore || null
             })
             .select()
             .single();

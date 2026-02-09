@@ -8,9 +8,10 @@ import VideoPlayer from '@/components/VideoPlayer';
 import PastAttempts from '@/components/PastAttempts';
 import WordOverview from '@/components/WordOverviewPage';
 import PerformanceAnalysis from '@/components/PerformanceAnalysisPage';
-import type { Attempt } from '@/lib/supabase/attempts';
+import { getAttemptById, type Attempt } from '@/lib/supabase/attempts';
 import { getUserProfile } from '@/lib/supabase/profile';
 import { useAccent } from '@/lib/accent/AccentContext';
+import { PerformanceData } from '@/lib/gemini/types';
 
 export default function NouncePage() {
   const [activeTab, setActiveTab] = useState<'overview' | 'performance' | 'achievements'>('overview');
@@ -19,6 +20,8 @@ export default function NouncePage() {
   const [selectedAttempt, setSelectedAttempt] = useState<Attempt | null>(null);
   const [currentWord, setCurrentWord] = useState('WELCOME');
   const [userCountry, setUserCountry] = useState('Indonesia');
+  const [performanceData, setPerformanceData] = useState<PerformanceData | null>(null);
+  const [analyzingPerformance, setAnalyzingPerformance] = useState(false);
 
   const router = useRouter();
   const supabase = createClient();
@@ -45,25 +48,31 @@ export default function NouncePage() {
     setCurrentWord(newWord);
     setActiveTab('overview');
     setSelectedAttempt(null);
+    setPerformanceData(null);
   }
 
-  const handleRecordingComplete = (attemptId: string) => {
+  const handleRecordingComplete = async (attemptId: string) => {
     setRefreshTrigger(prev => prev+1);
     setActiveTab('performance');
     
-    // Wait a bit for the refresh to complete, then auto-select the new attempt
-    setTimeout(async () => {
-    const { getAttemptById } = await import('@/lib/supabase/attempts');
     const attempt = await getAttemptById(attemptId);
-    if (attempt) {
+    if(attempt?.performance_data){
+      setPerformanceData(attempt.performance_data);
       setSelectedAttempt(attempt);
     }
-  }, 500);
+
+    setAnalyzingPerformance(false);
   }
 
   const handleSelectAttempt = (attempt: Attempt) => {
     setSelectedAttempt(attempt);
     setActiveTab('performance');
+
+    if(attempt.performance_data){
+      setPerformanceData(attempt.performance_data);
+    }else{
+      setPerformanceData(null);
+    }
   }
 
   if (loading){
@@ -93,7 +102,11 @@ export default function NouncePage() {
                             scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-transparent
                             hover:scrollbar-thumb-gray-400">
               {activeTab === 'overview' && <WordOverview word={currentWord} accent={accent} userCountry={userCountry} />}
-              {activeTab === 'performance' && <PerformanceAnalysis />}
+              {activeTab === 'performance' && <PerformanceAnalysis 
+                attemptId={selectedAttempt?.id || null}
+                performanceData={performanceData}
+                loading={analyzingPerformance}
+              />}
               {activeTab === 'achievements' && (
                 <div className="bg-white rounded-[10px] border-2 border-foreground p-8 min-h-100 flex items-center justify-center">
                   <p className="text-gray-400 text-lg">Coming Soon...</p>
@@ -110,7 +123,10 @@ export default function NouncePage() {
             word={currentWord}
             onRecordingComplete={handleRecordingComplete}
             selectedVideoUrl={selectedAttempt?.video_url}
+            selectedAttemptScore={selectedAttempt?.overall_score}
             onWordChange={handleWordChange}
+            userCountry={userCountry}
+            accent={accent}
             />
             <PastAttempts
               onSelectAttempt={handleSelectAttempt}

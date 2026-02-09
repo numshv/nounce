@@ -47,7 +47,7 @@ export async function analyzeWord(word: string, accent: string, userCountry: str
         const prompt = 
 `You are a pronunciation expert. Analyze the English word "${word}" with "${accent}" accent for a learner from ${userCountry}.
 
-Provide a detailed analysis in the following JSON format (respond ONLY with valid JSON, no markdown):
+Provide a detailed analysis in the following JSON format (respond ONLY with valid JSON, no markdown. And, generate the 'definition' and 'commonMistakes' part in ${userCountry} language:
 
 {
 "word": "${word}",
