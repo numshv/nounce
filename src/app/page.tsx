@@ -8,6 +8,7 @@ import VideoPlayer from '@/components/VideoPlayer';
 import PastAttempts from '@/components/PastAttempts';
 import WordOverview from '@/components/WordOverviewPage';
 import PerformanceAnalysis from '@/components/PerformanceAnalysisPage';
+import AchievementsPage from '@/components/AchievementsPage';
 import { getAttemptById, type Attempt } from '@/lib/supabase/attempts';
 import { getUserProfile } from '@/lib/supabase/profile';
 import { useAccent } from '@/lib/accent/AccentContext';
@@ -108,9 +109,7 @@ export default function NouncePage() {
                 loading={analyzingPerformance}
               />}
               {activeTab === 'achievements' && (
-                <div className="bg-white rounded-[10px] border-2 border-foreground p-8 min-h-100 flex items-center justify-center">
-                  <p className="text-gray-400 text-lg">Coming Soon...</p>
-                </div>
+                <AchievementsPage/>
               )}
             </div>
           </div>

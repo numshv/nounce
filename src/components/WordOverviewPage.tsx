@@ -1,4 +1,4 @@
-import { Play, Pause } from 'lucide-react';
+import { Play, Pause, Volume2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { analyzeWord } from '@/lib/gemini/wordAnalysis';
 import type { WordAnalysis } from '@/lib/gemini/types';
@@ -159,23 +159,14 @@ export default function WordOverview({word, accent, userCountry}: WordOverviewPr
 
       {/* Audio Player and Spelling Breakdown Row */}
       <div className="flex gap-5">
-        {/* mouth shape gif/animation player + its sound */}
-        <div className="bg-white rounded-[10px] border-2 border-black w-40.75 h-40.75 flex items-center justify-center">
-        <div className="flex flex-col justify-center items-center gap-2">
-          {/* Hidden audio element */}
-          {analysis.fullAudioUrl && (
-            <audio ref={audioRef} src={analysis.fullAudioUrl}/>
-          )}
-          <div className="relative w-28">
-            <div className="h-px bg-black"></div>
-            <div className="w-1.5 h-1.5 bg-[#FCCC46] rounded-full absolute left-0 -top-[2.5px]"
-            style={{left: `${progressPercentage}%`}}></div>
-          </div>
-          <div className="flex justify-between w-28 text-[10px]">
-            <span>{formatTime(currentTime)}</span>
-            <span> {formatTime(duration)} </span>
-          </div>
-          <div className="flex items-center gap-2 mt-2">
+
+        {/* Spelling Breakdown */}
+        <div className="flex-1">
+          <div className="bg-white rounded-[10px] border-2 border-black h-40.75 p-4">
+            <div className="flex items-center gap-2 mt-2">
+              <h3 className="text-[20px] font-bold text-foreground mb-4">
+              Spelling Breakdown
+            </h3>
              <button 
                 onClick={toggleFullAudio}
                 disabled={!analysis.fullAudioUrl}
@@ -188,7 +179,7 @@ export default function WordOverview({word, accent, userCountry}: WordOverviewPr
                 {isPlayingFull ? (
                   <Pause className="w-4 h-4 text-white fill-white" />
                 ) : (
-                  <Play className="w-4 h-4 text-white fill-white ml-0.5" />
+                  <Volume2 className="w-4 h-4 text-white fill-white ml-0.5" />
                 )}
               </button>
               <button 
@@ -203,15 +194,6 @@ export default function WordOverview({word, accent, userCountry}: WordOverviewPr
                 {playbackSpeed}x
               </button>
           </div>
-        </div>
-        </div>
-
-        {/* Spelling Breakdown */}
-        <div className="flex-1">
-          <div className="bg-white rounded-[10px] border-2 border-black h-40.75 p-4">
-            <h3 className="text-[20px] font-bold text-foreground mb-4">
-              Spelling Breakdown
-            </h3>
             <div className="flex justify-between px-1">
               {analysis.spellingBreakdown.map((item, index) => (
                 <div key={index} className="flex flex-col items-center gap-2">
